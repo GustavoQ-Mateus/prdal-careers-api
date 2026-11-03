@@ -20,6 +20,8 @@ import { EditarCurriculoDto } from './curriculo.dto';
 import { Armazenamento, chaveDoCurriculo } from '../arquivos/armazenamento';
 
 const GERACAO_EM_ANDAMENTO: StatusGeracaoCurriculo[] = ['PENDENTE', 'ANALISANDO', 'GERANDO', 'VALIDANDO'];
+const ESPERA_KEYWORDS_MS = 45_000;
+const INTERVALO_KEYWORDS_MS = 2_000;
 
 function ordemCurriculo(
   ordenarPor?: string,
@@ -121,6 +123,20 @@ export class CurriculosService {
     private readonly jobs: JobsService,
   ) {}
 
+  private async aguardarKeywords(vaga: Vaga): Promise<Vaga> {
+    const limite = Date.now() + ESPERA_KEYWORDS_MS;
+    let atual = vaga;
+    while (
+      (atual.keywordsStatus !== 'VALIDAS' || !normalizarKeywords(atual.keywords).length) &&
+      atual.keywordsExtracao !== 'ERRO' &&
+      Date.now() < limite
+    ) {
+      await new Promise((resolver) => setTimeout(resolver, INTERVALO_KEYWORDS_MS));
+      atual = (await this.prisma.vaga.findUnique({ where: { id: vaga.id } })) ?? atual;
+    }
+    return atual;
+  }
+
   async gerar(usuarioId: string, vagaId: string, origem: OrigemGeracao = 'direta') {
     const vaga = await this.prisma.vaga.findFirst({
       where: { id: vagaId, usuarioId },
@@ -138,7 +154,8 @@ export class CurriculosService {
         'cadastre o perfil-mestre antes de gerar um curriculo',
       );
     }
-    if (vaga.keywordsStatus !== 'VALIDAS' || !normalizarKeywords(vaga.keywords).length) {
+    const vagaPronta = await this.aguardarKeywords(vaga);
+    if (vagaPronta.keywordsStatus !== 'VALIDAS' || !normalizarKeywords(vagaPronta.keywords).length) {
       throw new BadRequestException(
         'a extracao de keywords da oportunidade esta pendente; tente novamente antes de gerar',
       );
@@ -207,8 +224,9 @@ export class CurriculosService {
       );
     }
 
-    const keywords = normalizarKeywords(vaga.keywords);
-    if (vaga.keywordsStatus !== 'VALIDAS' || !keywords.length) {
+    const vagaPronta = await this.aguardarKeywords(vaga);
+    const keywords = normalizarKeywords(vagaPronta.keywords);
+    if (vagaPronta.keywordsStatus !== 'VALIDAS' || !keywords.length) {
       throw new BadRequestException(
         'a extracao de keywords da oportunidade esta pendente; tente novamente antes de analisar',
       );

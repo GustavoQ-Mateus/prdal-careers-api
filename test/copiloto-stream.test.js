@@ -7,6 +7,7 @@ const { HttpService } = require('@nestjs/axios');
 function servidor(t, roteiro) {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
+      if (req.url === '/ready') return res.end('{"status":"pronto"}');
       req.resume();
       req.on('end', () => {
         res.setHeader('Content-Type', 'application/x-ndjson');
@@ -204,7 +205,7 @@ test('web desconecta durante a tool: a api nao pede o passo seguinte', async () 
   const { ChatService } = require('../dist/copiloto/chat.service');
   const sinais = [];
   const ai = {
-    copilotoTurnStream: async (_payload, _opcoes, _aoDelta, sinal) => {
+    prontidao: async () => {}, copilotoTurnStream: async (_payload, _opcoes, _aoDelta, sinal) => {
       sinais.push(sinal);
       return { conteudo: [{ type: 'tool_use', id: 'toolu_perfil', name: 'ler_perfil', input: {} }], parada: 'tool_use' };
     },

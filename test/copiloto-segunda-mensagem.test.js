@@ -7,7 +7,6 @@ const { ChatService } = require('../dist/copiloto/chat.service');
 const { SITUACAO_INICIAL, transicionar, verificarOrdem } = require('../dist/pipeline-ats/maquina');
 const { TransicaoRecusada } = require('../dist/pipeline-ats/pipeline-ats.service');
 
-const TODO = { todo: 'bug da segunda mensagem, corrigido na fatia 5' };
 const VAGA = 'vaga-1';
 const USUARIO = { userId: 'usuario-1' };
 
@@ -33,6 +32,9 @@ function conversaEmMemoria({ mensagens = [], pendencia = null } = {}) {
         alteracoes.push({ modo, oportunidadeId });
         banco.modo = modo;
       }
+      return structuredClone(banco);
+    },
+    async buscar() {
       return structuredClone(banco);
     },
     async anexar(_conversaId, mensagem) {
@@ -149,7 +151,7 @@ function historicoAguardandoConfirmacao() {
   ];
 }
 
-test('segunda mensagem enquanto o primeiro turno espera o ai-service nao altera a conversa nem embaralha o historico', TODO, async () => {
+test('segunda mensagem enquanto o primeiro turno espera o ai-service nao altera a conversa nem embaralha o historico', async () => {
   const conversas = conversaEmMemoria({ mensagens: [{ papel: 'user', conteudo: 'oi' }, { papel: 'assistant', conteudo: 'olá' }] });
   let liberarPrimeiro;
   const primeiroTurno = new Promise((resolver) => {
@@ -157,6 +159,7 @@ test('segunda mensagem enquanto o primeiro turno espera o ai-service nao altera 
   });
   let chamadasAi = 0;
   const ai = {
+    async prontidao() {},
     async copilotoTurnStream() {
       chamadasAi++;
       return chamadasAi === 1 ? primeiroTurno : turnoTexto('resposta da segunda');
@@ -182,10 +185,10 @@ test('segunda mensagem enquanto o primeiro turno espera o ai-service nao altera 
   assert.equal(eventosDo(resSegunda, 'fim_turno').length, 1);
 });
 
-test('segunda mensagem com a confirmacao da geracao pendente registra o destino da pendencia', TODO, async () => {
+test('segunda mensagem com a confirmacao da geracao pendente registra o destino da pendencia', async () => {
   const conversas = conversaEmMemoria({ mensagens: historicoAguardandoConfirmacao(), pendencia: pendenciaDeGeracao() });
   const pipeline = pipelineEmMemoria('AGUARDANDO_CONFIRMACAO');
-  const ai = { copilotoTurnStream: async () => turnoTexto('certo, me diga o que ajustar') };
+  const ai = { prontidao: async () => {}, copilotoTurnStream: async () => turnoTexto('certo, me diga o que ajustar') };
   const executor = executorRegistrando();
 
   await new ChatService(conversas, ai, executor, {}, pipeline).chat(
@@ -206,7 +209,7 @@ test('segunda mensagem com a confirmacao da geracao pendente registra o destino 
   assert.equal(executor.chamadas.filter((chamada) => chamada.tool === 'gerar_curriculo').length, 0);
 });
 
-test('segunda mensagem com a geracao confirmada e em andamento responde com o andamento sem duplicar a geracao', TODO, async () => {
+test('segunda mensagem com a geracao confirmada e em andamento responde com o andamento sem duplicar a geracao', async () => {
   const conversas = conversaEmMemoria({
     mensagens: [
       ...historicoAguardandoConfirmacao(),
@@ -221,7 +224,7 @@ test('segunda mensagem com a geracao confirmada e em andamento responde com o an
   });
   const pipeline = pipelineEmMemoria('GERANDO');
   const turnos = [turnoTool('gerar_curriculo', { oportunidadeId: VAGA }), turnoTexto('não consegui gerar de novo')];
-  const ai = { copilotoTurnStream: async () => turnos.shift() ?? turnoTexto('fim') };
+  const ai = { prontidao: async () => {}, copilotoTurnStream: async () => turnos.shift() ?? turnoTexto('fim') };
   const executor = executorRegistrando();
   const res = respostaSse();
 
@@ -251,7 +254,7 @@ for (const [cenario, falhaAi] of [
     }),
   ],
 ]) {
-  test(`mensagem com o ai-service sem prontidao (${cenario}) responde 503 sem mexer na conversa`, TODO, async () => {
+  test(`mensagem com o ai-service sem prontidao (${cenario}) responde 503 sem mexer na conversa`, async () => {
     const conversas = conversaEmMemoria({ mensagens: historicoAguardandoConfirmacao(), pendencia: pendenciaDeGeracao() });
     const mensagensAntes = structuredClone(conversas.banco.mensagens);
     const ai = {

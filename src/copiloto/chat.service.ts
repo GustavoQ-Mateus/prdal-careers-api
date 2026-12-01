@@ -1,5 +1,5 @@
 import type { CopilotoEvento } from './eventos';
-import { HttpException, Injectable } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { AxiosError } from 'axios';
 import type { Response } from 'express';
 import { AuthUser } from '../auth/current-user.decorator';
@@ -17,9 +17,13 @@ import { oportunidadeDosArgs, prepararArgsTool } from './tool-args';
 import { ToolExecutor, validarArgs } from './tool-executor';
 import { ToolDef, TOOLS_NATIVAS, TOOLS_POR_NOME } from './tools';
 import { MENSAGEM_DESLIGAMENTO, registrarTurnoAberto } from '../observabilidade/desligamento';
-import { intervaloHeartbeatMs } from './turnos.service';
+import { intervaloHeartbeatMs, MENSAGEM_TURNO_EM_ANDAMENTO } from './turnos.service';
 
 const MAX_PASSOS = 8;
+const RETRY_AFTER_AI_SERVICE_S = 15;
+const MENSAGEM_AI_SERVICE_INDISPONIVEL =
+  'O copiloto está iniciando ou indisponível agora. Nada da conversa foi alterado; tente de novo em alguns segundos.';
+const PENDENCIA_SEM_CONFIRMACAO = 'o candidato seguiu a conversa sem confirmar esta escrita; nao repita sem pedir de novo';
 const ESCRITAS_SEM_CONFIRMACAO_NO_AUTOPILOTO = new Set(['registrar_nota']);
 const ARGS_INVALIDOS_CANDIDATO = 'os dados desta ação vieram incompletos ou inválidos; o copiloto vai ajustar e tentar de novo';
 
@@ -94,13 +98,21 @@ export class ChatService {
       await this.oportunidades.garantirVaga(user.userId, dto.oportunidadeId);
     }
     const modo = dto.modo ?? 'assistido';
-    const conversa = await this.conversas.abrir(
-      user.userId,
-      dto.conversaId,
-      modo,
-      dto.oportunidadeId ?? null,
-    );
-    const soltar = await travar(conversa.id);
+    await this.exigirProntidao(res);
+    let soltar: (() => Promise<void>) | null = null;
+    if (dto.conversaId) {
+      soltar = await this.travarOuAvisar(res, user, dto.conversaId, travar);
+      if (!soltar) return;
+    }
+    let conversa: ConversaCopiloto;
+    try {
+      conversa = await this.conversas.abrir(user.userId, dto.conversaId, modo, dto.oportunidadeId ?? null);
+      soltar ??= await travar(conversa.id);
+    } catch (err) {
+      await soltar?.();
+      throw err;
+    }
+    const liberar = soltar;
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -124,11 +136,9 @@ export class ChatService {
         const seguir = await this.resolverConfirmacao(res, conversa, dto);
         if (!seguir) return;
       } else if (dto.mensagem) {
-        if (conversa.pendencia) {
-          await this.conversas.definirPendencia(conversa.id, null);
-          conversa.pendencia = null;
-        }
+        await this.encerrarPendenciaSemConfirmacao(conversa);
         await this.registrar(conversa, { papel: 'user', conteudo: dto.mensagem });
+        await this.informarAndamentoDaGeracao(res, conversa);
       }
 
       await this.laco(res, conversa, modo, cancelamento.signal);
@@ -143,7 +153,98 @@ export class ChatService {
     } finally {
       clearInterval(batimento);
       removerTurno();
-      await soltar();
+      await liberar();
+    }
+  }
+
+  private async exigirProntidao(res: Response): Promise<void> {
+    try {
+      await this.ai.prontidao();
+    } catch {
+      res.setHeader('Retry-After', String(RETRY_AFTER_AI_SERVICE_S));
+      throw new ServiceUnavailableException({
+        message: MENSAGEM_AI_SERVICE_INDISPONIVEL,
+        codigo: 'ai_service_indisponivel',
+        retryAfter: RETRY_AFTER_AI_SERVICE_S,
+      });
+    }
+  }
+
+  private async travarOuAvisar(
+    res: Response,
+    user: AuthUser,
+    conversaId: string,
+    travar: TravaTurno,
+  ): Promise<(() => Promise<void>) | null> {
+    try {
+      return await travar(conversaId);
+    } catch (err) {
+      if (!(err instanceof ConflictException)) throw err;
+      const conversa = await this.conversas.buscar(user.userId, conversaId);
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.flushHeaders();
+      this.enviar(res, 'conversa', { conversaId: conversa.id });
+      this.enviar(res, 'erro', {
+        escopo: 'turno_em_andamento',
+        mensagem: await this.mensagemDeTurnoEmAndamento(user.userId, conversa.oportunidadeId),
+        recuperavel: true,
+      });
+      this.finalizar(res, conversa.id, 'turno_em_andamento');
+      return null;
+    }
+  }
+
+  private async mensagemDeTurnoEmAndamento(usuarioId: string, oportunidadeId: string | null): Promise<string> {
+    if (!oportunidadeId) return MENSAGEM_TURNO_EM_ANDAMENTO;
+    try {
+      const situacao = await this.pipelineAts.situacao(usuarioId, oportunidadeId);
+      if (situacao.estado !== 'GERANDO') return MENSAGEM_TURNO_EM_ANDAMENTO;
+      return `${MENSAGEM_TURNO_EM_ANDAMENTO} O currículo desta vaga está em geração; a conclusão aparece aqui na conversa.`;
+    } catch {
+      return MENSAGEM_TURNO_EM_ANDAMENTO;
+    }
+  }
+
+  private async encerrarPendenciaSemConfirmacao(conversa: ConversaCopiloto): Promise<void> {
+    const pend = conversa.pendencia;
+    if (!pend) return;
+    await this.conversas.definirPendencia(conversa.id, null);
+    conversa.pendencia = null;
+    if (pend.tool === 'gerar_curriculo') await this.recusarGeracao(conversa, pend.args);
+    await this.conversas.registrarConfirmacao(conversa.id, {
+      callId: pend.callId,
+      tool: pend.tool,
+      decisao: 'recusar',
+      erro: PENDENCIA_SEM_CONFIRMACAO,
+      concluidaEm: new Date(),
+    });
+    await this.registrar(conversa, {
+      papel: 'tool',
+      tool: pend.tool,
+      conteudo: PENDENCIA_SEM_CONFIRMACAO,
+      blocos: [resultadoTool(pend.callId, PENDENCIA_SEM_CONFIRMACAO, true)],
+      dados: { callId: pend.callId, efeito: 'escrita', args: pend.args, ok: false, erro: 'sem confirmacao do candidato' },
+    });
+  }
+
+  private async informarAndamentoDaGeracao(res: Response, conversa: ConversaCopiloto): Promise<void> {
+    const jobId = await this.geracaoEmAndamento(conversa);
+    const tool = TOOLS_POR_NOME.get('status_geracao');
+    if (!jobId || !tool) return;
+    const callId = idDeTool(`andamento_${jobId}_${conversa.mensagens.length}`);
+    const args = { jobId };
+    this.enviar(res, 'tool_call', { callId, tool: tool.nome, efeito: 'leitura', args, exigeConfirmacao: false });
+    await this.executarTool(res, conversa, tool, callId, args);
+  }
+
+  private async geracaoEmAndamento(conversa: ConversaCopiloto): Promise<string | null> {
+    if (!conversa.oportunidadeId) return null;
+    try {
+      const situacao = await this.pipelineAts.situacao(conversa.usuarioId, conversa.oportunidadeId);
+      return situacao.estado === 'GERANDO' && situacao.jobId ? situacao.jobId : null;
+    } catch {
+      return null;
     }
   }
 

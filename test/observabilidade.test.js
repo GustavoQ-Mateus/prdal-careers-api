@@ -215,7 +215,7 @@ async function subirCopiloto(t, logger) {
   const repositorio = conversas();
   const turnos = turnosEmMemoria();
   const ai = {
-    copilotoTurnStream: (_payload, _op, _delta, sinal) =>
+    prontidao: async () => {}, copilotoTurnStream: (_payload, _op, _delta, sinal) =>
       new Promise((_, rejeitar) => sinal.addEventListener('abort', () => rejeitar(new TurnoCancelado()))),
   };
   const chat = new ChatService(repositorio, ai, {}, { garantirVaga: async () => {} });

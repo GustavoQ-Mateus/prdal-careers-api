@@ -54,7 +54,7 @@ function ambiente() {
   const ai = {
     turnos: [],
     payloads: [],
-    copilotoTurnStream: async (payload) => {
+    prontidao: async () => {}, copilotoTurnStream: async (payload) => {
       ai.payloads.push(structuredClone(payload));
       const turno = ai.turnos.shift();
       if (!turno) throw new Error('turno nao programado');

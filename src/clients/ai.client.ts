@@ -120,6 +120,8 @@ export interface GeneratePipelineResult extends ComUso {
   promptVersion?: string | null;
 }
 
+const DEFAULT_PRONTIDAO_TIMEOUT_MS = 2000;
+
 @Injectable()
 export class AiClient {
   private readonly logger = new Logger(AiClient.name);
@@ -131,6 +133,10 @@ export class AiClient {
     private readonly http: HttpService,
     @Optional() private readonly cota?: CotaTokensService,
   ) {}
+
+  async prontidao(): Promise<void> {
+    await this.http.axiosRef.get(`${this.baseUrl}/ready`, { timeout: envMs('AI_PRONTIDAO_TIMEOUT_MS', DEFAULT_PRONTIDAO_TIMEOUT_MS) });
+  }
 
   private async registrarUso(usuarioId: string, uso: UsoLlm | null | undefined) {
     try {

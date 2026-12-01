@@ -197,6 +197,33 @@ test('registro de circuito aparece no estado', (t) => {
   assert.deepEqual(circuitosAtuais(), { 'api->ai-service': 'aberto' });
 });
 
+test('sonda manda o token de servico e o doc-service protegido aparece pronto', async (t) => {
+  const http = require('node:http');
+  const { sondarHttp } = require('../dist/demo/sonda-estado.service');
+  const { cabecalhoServico } = require('../dist/config/servico');
+  const token = 'token-de-servico-de-teste-com-mais-de-32-bytes';
+  const anterior = process.env.SERVICE_TOKEN;
+  process.env.SERVICE_TOKEN = token;
+  t.after(() => {
+    if (anterior === undefined) delete process.env.SERVICE_TOKEN;
+    else process.env.SERVICE_TOKEN = anterior;
+  });
+  const servidor = http.createServer((req, res) => {
+    const autorizado = req.headers['x-prdal-servico'] === token;
+    res.statusCode = req.url === '/health' || autorizado ? 200 : 401;
+    res.end('{}');
+  });
+  await new Promise((resolve) => servidor.listen(0, '127.0.0.1', resolve));
+  t.after(() => servidor.close());
+  const base = `http://127.0.0.1:${servidor.address().port}`;
+
+  const semToken = await sondarHttp(base);
+  const comToken = await sondarHttp(base, cabecalhoServico());
+
+  assert.deepEqual(semToken, { vivo: true, pronto: false });
+  assert.deepEqual(comToken, { vivo: true, pronto: true });
+});
+
 test('sinal montado usa a correlacao informada', () => {
   const sinal = montarSinal({ origem: 'a', destino: 'b', tipo: 'interno', correlacaoId: 'x' }, new Date('2026-12-01T20:00:00Z'));
 

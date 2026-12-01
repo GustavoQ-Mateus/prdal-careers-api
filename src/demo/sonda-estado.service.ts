@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { cabecalhoServico } from '../config/servico';
 import { PrismaService } from '../prisma/prisma.service';
 import { circuitosAtuais } from './circuitos';
 import { ConexaoDemo } from './conexao';
@@ -20,8 +21,8 @@ async function responde(url: string, cabecalhos: Record<string, string> = {}): P
   }
 }
 
-async function sondarHttp(base: string): Promise<Sonda> {
-  const [vivo, pronto] = await Promise.all([responde(`${base}/health`), responde(`${base}/ready`)]);
+export async function sondarHttp(base: string, cabecalhos: Record<string, string> = {}): Promise<Sonda> {
+  const [vivo, pronto] = await Promise.all([responde(`${base}/health`, cabecalhos), responde(`${base}/ready`, cabecalhos)]);
   return { vivo: vivo.ok || pronto.ok, pronto: pronto.ok };
 }
 
@@ -44,12 +45,12 @@ export class SondaEstadoService {
     const env = process.env;
     const sondas: Record<string, Promise<Sonda>> = {
       api: sondarHttp(`http://127.0.0.1:${env.PORT ?? 3000}`),
-      'ai-service': sondarHttp(env.AI_SERVICE_URL ?? 'http://localhost:8000'),
-      'doc-service': sondarHttp(env.DOC_SERVICE_URL ?? 'http://localhost:8080'),
+      'ai-service': sondarHttp(env.AI_SERVICE_URL ?? 'http://localhost:8000', cabecalhoServico()),
+      'doc-service': sondarHttp(env.DOC_SERVICE_URL ?? 'http://localhost:8080', cabecalhoServico()),
       postgres: this.sondarPostgres(),
       rabbitmq: this.sondarRabbit(),
     };
-    if (env.WORKER_URL) sondas.worker = sondarHttp(env.WORKER_URL);
+    if (env.WORKER_URL) sondas.worker = sondarHttp(env.WORKER_URL, cabecalhoServico());
     const [resultados, filas] = await Promise.all([
       Promise.all(Object.entries(sondas).map(async ([id, sonda]) => [id, await sonda] as const)),
       this.filas(),

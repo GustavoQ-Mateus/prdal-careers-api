@@ -238,7 +238,7 @@ test('no chat SSE a cota estourada sai como evento de erro', async (t) => {
     finalizar: async () => {},
   };
   const ai = {
-    copilotoTurnStream: async () => {
+    prontidao: async () => {}, copilotoTurnStream: async () => {
       throw new CotaTokensEsgotada(120);
     },
   };

@@ -61,7 +61,7 @@ test('ChatService nao emite confirmacao para escrita invalida', async () => {
     turnoTexto('Vou consultar a geração pela tool correta.'),
   ];
   const payloads = [];
-  const ai = { copilotoTurnStream: async (payload) => { payloads.push(structuredClone(payload)); return turnos.shift(); } };
+  const ai = { prontidao: async () => {}, copilotoTurnStream: async (payload) => { payloads.push(structuredClone(payload)); return turnos.shift(); } };
   const executor = {
     executar: () => {
       throw new Error('nao deve executar escrita invalida');

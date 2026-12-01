@@ -28,7 +28,7 @@ async function enviadoAoLlmDepoisDeLerPerfil(perfil) {
     turnoTexto('Li seu perfil.'),
   ];
   const ai = {
-    copilotoTurnStream: async (payload) => {
+    prontidao: async () => {}, copilotoTurnStream: async (payload) => {
       enviadosAoLlm.push(JSON.stringify(payload.trocas));
       return turnos.shift();
     },
@@ -81,7 +81,7 @@ async function gravadoDepoisDaTool(tool, resultado) {
     definirPendencia: async () => {},
   };
   const turnos = [turnoTool(tool, tool === 'buscar_curriculo' ? { curriculoId: 'cv-1' } : {}), turnoTexto('Pronto.')];
-  const ai = { copilotoTurnStream: async () => turnos.shift() };
+  const ai = { prontidao: async () => {}, copilotoTurnStream: async () => turnos.shift() };
   const executor = { executar: async () => resultado };
   const res = { setHeader() {}, flushHeaders() {}, on() {}, write() {}, end() {} };
   await new ChatService(conversas, ai, executor).chat(res, { userId: 'usuario-1' }, { mensagem: 'faca' });

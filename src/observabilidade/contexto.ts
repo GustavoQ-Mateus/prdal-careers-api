@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
 export const HEADER_REQUEST_ID = 'X-Request-Id';
+export const HEADER_CORRELACAO_ID = 'x-correlacao-id';
 
 const REQUEST_ID_VALIDO = /^[A-Za-z0-9._:-]{1,128}$/;
 
@@ -25,5 +26,5 @@ export function comRequestId<T>(requestId: string, executar: () => T): T {
 
 export function cabecalhoRequestId(): Record<string, string> {
   const requestId = requestIdAtual();
-  return requestId ? { [HEADER_REQUEST_ID]: requestId } : {};
+  return requestId ? { [HEADER_REQUEST_ID]: requestId, [HEADER_CORRELACAO_ID]: requestId } : {};
 }

@@ -1,6 +1,6 @@
 import type { INestApplication, LoggerService } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
-import { comRequestId, HEADER_REQUEST_ID, requestIdDe } from './contexto';
+import { comRequestId, HEADER_CORRELACAO_ID, HEADER_REQUEST_ID, requestIdDe } from './contexto';
 import { emDesligamento, inicioRequisicao } from './desligamento';
 import { responderErro } from './erros';
 
@@ -8,8 +8,9 @@ const ROTAS_SILENCIOSAS = new Set(['/health', '/ready']);
 
 export function middlewareRequisicao(logger: LoggerService) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    const requestId = requestIdDe(req.headers[HEADER_REQUEST_ID.toLowerCase()]);
+    const requestId = requestIdDe(req.headers[HEADER_CORRELACAO_ID] ?? req.headers[HEADER_REQUEST_ID.toLowerCase()]);
     res.setHeader(HEADER_REQUEST_ID, requestId);
+    res.setHeader(HEADER_CORRELACAO_ID, requestId);
     const inicio = process.hrtime.bigint();
     const terminar = inicioRequisicao();
     const rota = req.originalUrl.split('?')[0];

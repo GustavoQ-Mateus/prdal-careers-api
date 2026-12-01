@@ -101,6 +101,8 @@ export class FiltroErros implements ExceptionFilter {
       if (!res.writableEnded) res.end();
       return;
     }
+    const retryAfter = traduzido.detalhes?.retryAfter;
+    if (typeof retryAfter === 'number') res.setHeader('Retry-After', String(retryAfter));
     responderErro(res, traduzido.status, traduzido.codigo, traduzido.mensagem, traduzido.detalhes);
   }
 }

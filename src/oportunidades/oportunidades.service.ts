@@ -1,3 +1,4 @@
+import { gravarEventoSaida, type OportunidadeRegistrada } from '../eventos-saida/outbox';
 import {
   ConflictException,
   Injectable,
@@ -108,6 +109,8 @@ export class OportunidadesService {
         descricao: 'Oportunidade registrada',
         dados: { origem: 'MANUAL' },
       });
+      const registrada: OportunidadeRegistrada = { oportunidadeId: vaga.id, usuarioId, vagaId: vaga.id, origem: 'manual' };
+      await gravarEventoSaida(tx, 'oportunidade.registrada', registrada);
       const job = await this.jobs.criar(tx, { tipo: 'extrair_keywords', usuarioId, referenciaId: vaga.id });
       return { vaga, job };
     });

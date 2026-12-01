@@ -28,6 +28,8 @@ function bancoDeVagas(existente) {
     emTransacao: false,
     criadas: [],
     atualizacoes: [],
+    eventosSaida: [],
+    eventoSaida: { create: async ({ data }) => banco.eventosSaida.push({ ...data, emTransacao: banco.emTransacao }) },
     vaga: {
       findMany: async () => [],
       findFirst: async () => existente ?? null,
@@ -68,6 +70,9 @@ test('criar oportunidade responde sem chamar o Claude, com extracao pendente e u
   assert.deepEqual([vaga.categoria, vaga.nivel], ['backend', 'pleno']);
   assert.deepEqual(jobs.criados.map((j) => [j.tipo, j.usuarioId, j.referenciaId]), [['extrair_keywords', 'u1', 'vaga-1']]);
   assert.deepEqual(jobs.enfileirados, ['job-1']);
+  assert.deepEqual(banco.eventosSaida.map((e) => [e.nome, e.payload.oportunidadeId, e.payload.origem, e.emTransacao]), [
+    ['oportunidade.registrada', 'vaga-1', 'manual', true],
+  ]);
 });
 
 test('editar a descricao reabre a extracao por job; editar outro campo nao', async () => {

@@ -590,3 +590,26 @@ model Job {
   @@index([usuarioId])
   @@map("jobs")
 }
+
+model EventoSaida {
+  id           String    @id
+  nome         String
+  payload      Json
+  correlacaoId String    @map("correlacao_id")
+  ocorridoEm   DateTime  @map("ocorrido_em")
+  publicadoEm  DateTime? @map("publicado_em")
+  reservadoAte DateTime? @map("reservado_ate")
+  tentativas   Int       @default(0)
+
+  @@index([publicadoEm, ocorridoEm])
+  @@map("eventos_saida")
+}
+
+model MensagemProcessada {
+  mensagemId   String   @map("mensagem_id")
+  consumidor   String
+  processadaEm DateTime @default(now()) @map("processada_em")
+
+  @@id([mensagemId, consumidor])
+  @@map("mensagens_processadas")
+}

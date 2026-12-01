@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { CopilotoMensagem, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +12,23 @@ import {
 } from './tipos';
 
 type Transacao = Prisma.TransactionClient;
+
+const FK_VIOLADA = 'P2003';
+
+export class OportunidadeNaoEncontrada extends NotFoundException {
+  constructor() {
+    super({ message: 'oportunidade nao encontrada', codigo: 'oportunidade_nao_encontrada' });
+  }
+}
+
+async function comOportunidadeValida<T>(operacao: () => Promise<T>): Promise<T> {
+  try {
+    return await operacao();
+  } catch (erro) {
+    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === FK_VIOLADA) throw new OportunidadeNaoEncontrada();
+    throw erro;
+  }
+}
 
 export interface ConversaListada {
   id: string;
@@ -84,17 +101,21 @@ export class ConversasRepositorio {
 
   async criar(usuarioId: string, modo: ModoCopiloto, oportunidadeId: string | null): Promise<ConversaCopiloto> {
     const agora = new Date();
-    const conversa = await this.prisma.copilotoConversa.create({
-      data: { id: randomUUID(), usuarioId, modo, oportunidadeId, criadoEm: agora, atualizadoEm: agora },
-    });
+    const conversa = await comOportunidadeValida(() =>
+      this.prisma.copilotoConversa.create({
+        data: { id: randomUUID(), usuarioId, modo, oportunidadeId, criadoEm: agora, atualizadoEm: agora },
+      }),
+    );
     return this.montar(conversa, [], 0);
   }
 
   async atualizarModo(id: string, modo: ModoCopiloto, oportunidadeId: string | null): Promise<void> {
-    await this.prisma.copilotoConversa.update({
-      where: { id },
-      data: { modo, ...(oportunidadeId ? { oportunidadeId } : {}) },
-    });
+    await comOportunidadeValida(() =>
+      this.prisma.copilotoConversa.update({
+        where: { id },
+        data: { modo, ...(oportunidadeId ? { oportunidadeId } : {}) },
+      }),
+    );
   }
 
   async anexar(conversaId: string, mensagem: MensagemCopiloto): Promise<void> {

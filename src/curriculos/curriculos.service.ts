@@ -21,6 +21,12 @@ import { Armazenamento, chaveDoCurriculo } from '../arquivos/armazenamento';
 
 const GERACAO_EM_ANDAMENTO: StatusGeracaoCurriculo[] = ['PENDENTE', 'ANALISANDO', 'GERANDO', 'VALIDANDO'];
 const ESPERA_KEYWORDS_MS = 45_000;
+const EXTRACAO_EM_CURSO = new Set(['PENDENTE', 'EXTRAINDO']);
+const CODIGO_PALAVRAS_CHAVE_PENDENTES = 'palavras_chave_pendentes';
+
+function palavrasChavePendentes(mensagem: string): BadRequestException {
+  return new BadRequestException({ message: mensagem, codigo: CODIGO_PALAVRAS_CHAVE_PENDENTES });
+}
 const INTERVALO_KEYWORDS_MS = 2_000;
 
 function ordemCurriculo(
@@ -128,7 +134,7 @@ export class CurriculosService {
     let atual = vaga;
     while (
       (atual.keywordsStatus !== 'VALIDAS' || !normalizarKeywords(atual.keywords).length) &&
-      atual.keywordsExtracao !== 'ERRO' &&
+      EXTRACAO_EM_CURSO.has(atual.keywordsExtracao) &&
       Date.now() < limite
     ) {
       await new Promise((resolver) => setTimeout(resolver, INTERVALO_KEYWORDS_MS));
@@ -156,9 +162,7 @@ export class CurriculosService {
     }
     const vagaPronta = await this.aguardarKeywords(vaga);
     if (vagaPronta.keywordsStatus !== 'VALIDAS' || !normalizarKeywords(vagaPronta.keywords).length) {
-      throw new BadRequestException(
-        'a extracao de keywords da oportunidade esta pendente; tente novamente antes de gerar',
-      );
+      throw palavrasChavePendentes('a extracao de keywords da oportunidade esta pendente; tente novamente antes de gerar');
     }
 
     const emAndamento = await this.prisma.geracaoCurriculo.findFirst({
@@ -227,9 +231,7 @@ export class CurriculosService {
     const vagaPronta = await this.aguardarKeywords(vaga);
     const keywords = normalizarKeywords(vagaPronta.keywords);
     if (vagaPronta.keywordsStatus !== 'VALIDAS' || !keywords.length) {
-      throw new BadRequestException(
-        'a extracao de keywords da oportunidade esta pendente; tente novamente antes de analisar',
-      );
+      throw palavrasChavePendentes('a extracao de keywords da oportunidade esta pendente; tente novamente antes de analisar');
     }
 
     const { contexto, degradacao } = await this.recuperarContexto(usuarioId, keywords);
@@ -389,9 +391,7 @@ export class CurriculosService {
     if (!curriculo) throw new NotFoundException('curriculo nao encontrado');
 
     if (curriculo.vaga.keywordsStatus !== 'VALIDAS') {
-      throw new BadRequestException(
-        'a extracao de keywords da oportunidade esta pendente; nao e possivel pontuar',
-      );
+      throw palavrasChavePendentes('a extracao de keywords da oportunidade esta pendente; nao e possivel pontuar');
     }
     const keywords = normalizarKeywords(curriculo.vaga.keywords);
     const { score, breakdown } = await this.aiClient.score(dto.markdown, {

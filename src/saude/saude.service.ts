@@ -58,7 +58,7 @@ export class SaudeService {
       this.aiService(ms),
       this.verificar('doc-service', false, () => this.http(`${this.docUrl()}/health`, ms), ms),
       this.fila
-        ? this.verificar('fila', false, () => this.fila!.verificar(), ms)
+        ? this.verificar('fila', this.fila.obrigatoria === true, () => this.fila!.verificar(), ms)
         : Promise.resolve<SituacaoDependencia>({ nome: 'fila', obrigatoria: false, estado: 'desconhecido' }),
       this.armazenamento
         ? this.verificar('armazenamento', false, () => this.armazenamento!.verificar(), ms)

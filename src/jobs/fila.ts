@@ -7,8 +7,20 @@ export interface MensagemJob {
 }
 
 export abstract class Fila {
+  get obrigatoria(): boolean {
+    return false;
+  }
+
   abstract enviar(mensagem: MensagemJob): Promise<void>;
   abstract verificar(): Promise<void>;
+}
+
+export type ModoFila = 'sqs' | 'rabbitmq';
+
+export function modoFila(env: Record<string, string | undefined> = process.env): ModoFila {
+  const modo = env.FILA_MODO?.trim() || 'sqs';
+  if (modo === 'sqs' || modo === 'rabbitmq') return modo;
+  throw new Error(`FILA_MODO invalido: ${modo}; use sqs ou rabbitmq`);
 }
 
 export function configuracaoSqs(env: Record<string, string | undefined> = process.env) {

@@ -11,6 +11,7 @@ import { ContextoModule } from './contexto/contexto.module';
 import { CopilotoModule } from './copiloto/copiloto.module';
 import { ContaModule } from './conta/conta.module';
 import { CotaModule } from './cota/cota.module';
+import { modulosDemo } from './demo/demo.module';
 import { CurriculosModule } from './curriculos/curriculos.module';
 import { LotesModule } from './lotes/lotes.module';
 import { PerfilModule } from './perfil/perfil.module';
@@ -55,6 +56,7 @@ import { TelemetriaModule } from './telemetria/telemetria.module';
     TaxonomiaModule,
     TelemetriaModule,
     SaudeModule,
+    ...modulosDemo(),
   ],
 })
 export class AppModule {}

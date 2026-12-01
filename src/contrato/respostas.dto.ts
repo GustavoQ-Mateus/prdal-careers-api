@@ -2543,6 +2543,11 @@ export const respostasContrato = [
     }
   },
   {
+    "controller": "DemoController",
+    "metodo": "sinais",
+    "schema": null
+  },
+  {
     "controller": "HojeController",
     "metodo": "agenda",
     "schema": {

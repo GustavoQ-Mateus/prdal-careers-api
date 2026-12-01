@@ -904,7 +904,7 @@ export class OportunidadesService {
 
   async garantirVaga(usuarioId: string, id: string) {
     const vaga = await this.prisma.vaga.findFirst({ where: { id, usuarioId } });
-    if (!vaga) throw new NotFoundException('oportunidade nao encontrada');
+    if (!vaga) throw new NotFoundException({ message: 'oportunidade nao encontrada', codigo: 'oportunidade_nao_encontrada' });
     return vaga;
   }
 }

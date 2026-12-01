@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { connect, type ChannelModel, type ConfirmChannel } from 'amqplib';
 import { randomUUID } from 'node:crypto';
+import { sinalPublicacao } from '../demo/ganchos';
 import { requestIdAtual } from '../observabilidade/contexto';
 import { Fila, type MensagemJob } from './fila';
 
@@ -49,6 +50,7 @@ export class FilaRabbitMq extends Fila {
 
   async enviar(mensagem: MensagemJob): Promise<void> {
     const { canal } = await this.conectado();
+    const correlacaoId = requestIdAtual() ?? mensagem.jobId;
     await new Promise<void>((resolver, rejeitar) => {
       canal.publish(
         EXCHANGE_JOBS,
@@ -58,11 +60,12 @@ export class FilaRabbitMq extends Fila {
           persistent: true,
           contentType: 'application/json',
           messageId: randomUUID(),
-          headers: { correlacaoId: requestIdAtual() ?? mensagem.jobId, ocorridoEm: new Date().toISOString() },
+          headers: { correlacaoId, ocorridoEm: new Date().toISOString() },
         },
         (erro) => (erro ? rejeitar(new Error(`broker nao confirmou a publicacao: ${String(erro)}`)) : resolver()),
       );
     });
+    sinalPublicacao(EXCHANGE_JOBS, { correlacaoId, job: { id: mensagem.jobId, tipo: mensagem.tipo, estado: 'na_fila' } });
   }
 
   async verificar(): Promise<void> {

@@ -31,6 +31,7 @@ function conversasFalsas() {
       if (!conversas.has(id)) conversas.set(id, { id: id, usuarioId, modo, oportunidadeId: null, mensagens: [], pendencia: null });
       return conversas.get(id);
     },
+    buscar: async (_usuarioId, id) => conversas.get(id) ?? { id, oportunidadeId: null },
     anexar: async (id, mensagem) => conversas.get(id).mensagens.push(mensagem),
     definirPendencia: async () => {},
     definirResumo: async () => {},
@@ -58,7 +59,7 @@ function respostaFalsa() {
 test('heartbeat a cada intervalo enquanto o turno corre e para no fim', async (t) => {
   comAmbiente(t, { SSE_HEARTBEAT_MS: '25' });
   const { ChatService } = require('../dist/copiloto/chat.service');
-  const ai = { copilotoTurnStream: () => new Promise((r) => setTimeout(() => r(turnoTexto('pronto')), 140)) };
+  const ai = { prontidao: async () => {}, copilotoTurnStream: () => new Promise((r) => setTimeout(() => r(turnoTexto('pronto')), 140)) };
   const res = respostaFalsa();
   await new ChatService(conversasFalsas(), ai, {}, { garantirVaga: async () => {} }).chat(res, { userId: 'u1' }, { mensagem: 'oi' });
   assert.equal(res.escritas[0], 'event: conversa\ndata: {"conversaId":"nova"}\n\n');
@@ -116,7 +117,7 @@ function aiControlada() {
     get chamadas() {
       return chamadas;
     },
-    copilotoTurnStream: async () => {
+    prontidao: async () => {}, copilotoTurnStream: async () => {
       chamadas++;
       if (chamadas === 1) await portao;
       return turnoTexto('feito');
@@ -134,8 +135,10 @@ async function provarUmTurnoPorConversa(t, turnosA, turnosB) {
   await leitor.read();
 
   const segundo = await enviarB({ mensagem: 'segunda', conversaId: 'conversa-1' });
-  assert.equal(segundo.status, 409);
-  assert.match(JSON.stringify(await segundo.json()), /em andamento nesta conversa/);
+  assert.equal(segundo.status, 201);
+  const aviso = await segundo.text();
+  assert.match(aviso, /event: erro\ndata: .*em andamento nesta conversa/);
+  assert.match(aviso, /"motivo":"turno_em_andamento"/);
   assert.equal(ai.chamadas, 1);
 
   const outraConversa = await enviarB({ mensagem: 'outra', conversaId: 'conversa-2' });
@@ -149,7 +152,7 @@ async function provarUmTurnoPorConversa(t, turnosA, turnosB) {
   assert.match(await depois.text(), /event: fim_turno/);
 }
 
-test('um turno por conversa: segundo pedido na outra replica recebe 409 ate o primeiro terminar', async (t) => {
+test('um turno por conversa: segundo pedido na outra replica recebe o aviso de turno em andamento por sse', async (t) => {
   const travas = new Map();
   await provarUmTurnoPorConversa(t, turnosEmMemoria(travas), turnosEmMemoria(travas));
 });
